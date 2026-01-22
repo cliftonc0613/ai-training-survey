@@ -77,8 +77,14 @@ const pwaConfig = withPWA({
         },
       },
     },
+    // SECURITY: Exclude admin API from caching - NetworkOnly ensures no caching
     {
-      urlPattern: /^\/api\/.*$/i,
+      urlPattern: /^\/api\/admin\/.*$/i,
+      handler: 'NetworkOnly',
+    },
+    // Cache non-admin API responses briefly
+    {
+      urlPattern: /^\/api\/(?!admin).*$/i,
       handler: 'NetworkFirst',
       options: {
         cacheName: 'api-cache',
@@ -104,14 +110,72 @@ const pwaConfig = withPWA({
   ],
 });
 
-export default withBundleAnalyzer(pwaConfig({
-  reactStrictMode: false,
-  eslint: {
-    ignoreDuringBuilds: true,
+// Security headers configuration
+const securityHeaders = [
+  {
+    key: 'X-DNS-Prefetch-Control',
+    value: 'on',
   },
-  experimental: {
-    optimizePackageImports: ['@mantine/core', '@mantine/hooks'],
+  {
+    key: 'Strict-Transport-Security',
+    value: 'max-age=63072000; includeSubDomains; preload',
   },
-  output: 'standalone',
-  outputFileTracingRoot: process.cwd(),
-}));
+  {
+    key: 'X-Content-Type-Options',
+    value: 'nosniff',
+  },
+  {
+    key: 'X-Frame-Options',
+    value: 'DENY',
+  },
+  {
+    key: 'X-XSS-Protection',
+    value: '1; mode=block',
+  },
+  {
+    key: 'Referrer-Policy',
+    value: 'strict-origin-when-cross-origin',
+  },
+  {
+    key: 'Permissions-Policy',
+    value: 'camera=(), microphone=(), geolocation=()',
+  },
+  {
+    key: 'Content-Security-Policy',
+    value: [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval'", // Required for Next.js
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com",
+      "img-src 'self' data: blob: https:",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+      "frame-ancestors 'none'",
+      "form-action 'self'",
+      "base-uri 'self'",
+      "upgrade-insecure-requests",
+    ].join('; '),
+  },
+];
+
+export default withBundleAnalyzer(
+  pwaConfig({
+    reactStrictMode: true, // SECURITY: Enable React strict mode
+    eslint: {
+      ignoreDuringBuilds: false, // SECURITY: Enable ESLint during builds
+    },
+    experimental: {
+      optimizePackageImports: ['@mantine/core', '@mantine/hooks'],
+    },
+    output: 'standalone',
+    outputFileTracingRoot: process.cwd(),
+    async headers() {
+      return [
+        {
+          // Apply security headers to all routes
+          source: '/:path*',
+          headers: securityHeaders,
+        },
+      ];
+    },
+  })
+);

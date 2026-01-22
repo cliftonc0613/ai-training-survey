@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabaseClient';
+import { checkAdminAuth, createAuthResponse } from '@/lib/utils/adminAuth';
 
 export async function GET(request: NextRequest) {
+  // Verify admin authentication
+  if (!checkAdminAuth(request)) {
+    return createAuthResponse();
+  }
+
   try {
     const { searchParams } = new URL(request.url);
     const limit = searchParams.get('limit');
@@ -14,10 +20,12 @@ export async function GET(request: NextRequest) {
       .select('*', { count: 'exact' })
       .order('created_at', { ascending: false });
 
-    // Add search filter if provided
+    // Add search filter if provided - sanitize input to prevent injection
     if (search) {
+      // Escape special PostgREST characters to prevent filter manipulation
+      const sanitizedSearch = search.replace(/[%_\\]/g, '\\$&');
       query = query.or(
-        `name.ilike.%${search}%,email.ilike.%${search}%,phone.ilike.%${search}%`
+        `name.ilike.%${sanitizedSearch}%,email.ilike.%${sanitizedSearch}%,phone.ilike.%${sanitizedSearch}%`
       );
     }
 
@@ -33,7 +41,7 @@ export async function GET(request: NextRequest) {
     if (error) {
       console.error('Error fetching users:', error);
       return NextResponse.json(
-        { error: 'Failed to fetch users', details: error.message },
+        { error: 'Failed to fetch users' },
         { status: 500 }
       );
     }

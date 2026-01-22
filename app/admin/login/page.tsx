@@ -24,17 +24,22 @@ export default function AdminLoginPage() {
   const { login } = useAdminAuth();
   const router = useRouter();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setIsLoading(true);
 
-    const success = login(username, password);
+    try {
+      const success = await login(username, password);
 
-    if (success) {
-      router.push('/admin');
-    } else {
-      setError('Invalid username or password');
+      if (success) {
+        router.push('/admin');
+      } else {
+        setError('Invalid username or password');
+        setIsLoading(false);
+      }
+    } catch {
+      setError('Login failed. Please try again.');
       setIsLoading(false);
     }
   };

@@ -1,7 +1,13 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/supabaseClient';
+import { checkAdminAuth, createAuthResponse } from '@/lib/utils/adminAuth';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  // Verify admin authentication
+  if (!checkAdminAuth(request)) {
+    return createAuthResponse();
+  }
+
   try {
     // Fetch all quiz responses
     const { data: responses, error: responsesError } = await db.getAllQuizResponses();

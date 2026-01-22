@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabaseClient';
+import { checkAdminAuth, createAuthResponse } from '@/lib/utils/adminAuth';
 
 export async function GET(request: NextRequest) {
+  // Verify admin authentication
+  if (!checkAdminAuth(request)) {
+    return createAuthResponse();
+  }
+
   try {
     const { searchParams } = new URL(request.url);
     const quizId = searchParams.get('quizId');
@@ -47,7 +53,7 @@ export async function GET(request: NextRequest) {
     if (error) {
       console.error('Error fetching quiz responses:', error);
       return NextResponse.json(
-        { error: 'Failed to fetch responses', details: error.message },
+        { error: 'Failed to fetch responses' },
         { status: 500 }
       );
     }
