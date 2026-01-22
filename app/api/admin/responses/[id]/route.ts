@@ -1,11 +1,17 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/supabaseClient';
 import type { QuizResponse, User, Quiz } from '@/lib/types/database';
+import { checkAdminAuth, createAuthResponse } from '@/lib/utils/adminAuth';
 
 export async function GET(
-  _request: Request,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  // Verify admin authentication
+  if (!checkAdminAuth(request)) {
+    return createAuthResponse();
+  }
+
   try {
     const { id } = await params;
 

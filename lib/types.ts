@@ -98,10 +98,13 @@ export interface QuizSession {
   isComplete: boolean;
 }
 
+// Type for offline queue item data
+export type OfflineQueueItemData = User | QuizResponse;
+
 export interface OfflineQueueItem {
   id: string;
   type: 'user' | 'response';
-  data: User | QuizResponse;
+  data: OfflineQueueItemData;
   timestamp: string;
   retryCount: number;
   synced: boolean;

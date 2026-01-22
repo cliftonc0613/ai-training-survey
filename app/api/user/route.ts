@@ -1,9 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/supabaseClient';
 import { validateUserRegistration } from '@/lib/utils/validation';
-import { generateResumeToken } from '@/lib/utils/resume-token';
+import {
+  generateResumeToken,
+  validateResumeToken,
+  isTokenExpired,
+  getTokenRemainingHours,
+} from '@/lib/utils/resume-token';
+import { checkRateLimit, RATE_LIMITS } from '@/lib/utils/rateLimit';
+import type { User } from '@/lib/types/database';
 
 export async function POST(request: NextRequest) {
+  // Apply rate limiting for registration
+  const rateLimitResponse = checkRateLimit(request, RATE_LIMITS.registration);
+  if (rateLimitResponse) {
+    return rateLimitResponse;
+  }
+
   try {
     const body = await request.json();
     const { name, email, phone } = body;
@@ -34,7 +47,7 @@ export async function POST(request: NextRequest) {
     if (error) {
       console.error('Error creating user:', error);
       return NextResponse.json(
-        { error: 'Failed to create user', details: error.message },
+        { error: 'Failed to create user' },
         { status: 500 }
       );
     }
@@ -46,8 +59,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Type assertion after null check
-    const userData = data as any;
+    const userData = data as User;
 
     // Return user data with resume token
     return NextResponse.json(
@@ -74,6 +86,12 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  // Apply rate limiting - stricter for token lookups to prevent enumeration
+  const rateLimitResponse = checkRateLimit(request, RATE_LIMITS.auth);
+  if (rateLimitResponse) {
+    return rateLimitResponse;
+  }
+
   try {
     const { searchParams } = new URL(request.url);
     const resumeToken = searchParams.get('resumeToken');
@@ -85,25 +103,38 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // Validate token format first (prevents unnecessary DB queries)
+    if (!validateResumeToken(resumeToken)) {
+      // Use generic error to prevent enumeration
+      return NextResponse.json(
+        { error: 'Invalid or expired session' },
+        { status: 401 }
+      );
+    }
+
+    // Check token expiration based on embedded timestamp
+    if (isTokenExpired(resumeToken)) {
+      return NextResponse.json(
+        { error: 'Session has expired. Please register again.' },
+        { status: 401 }
+      );
+    }
+
     // Get user by resume token
     const { data, error } = await db.getUserByResumeToken(resumeToken);
 
-    if (error) {
+    if (error || !data) {
+      // Use generic error to prevent token enumeration
       return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
+        { error: 'Invalid or expired session' },
+        { status: 401 }
       );
     }
 
-    if (!data) {
-      return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
-      );
-    }
+    const userData = data as User;
 
-    // Type assertion after null check
-    const userData = data as any;
+    // Calculate remaining session time
+    const remainingHours = getTokenRemainingHours(resumeToken);
 
     // Return user data
     return NextResponse.json(
@@ -116,6 +147,10 @@ export async function GET(request: NextRequest) {
           resumeToken: userData.resume_token,
           createdAt: userData.created_at,
           updatedAt: userData.updated_at,
+        },
+        session: {
+          remainingHours,
+          expiresIn: remainingHours > 0 ? `${Math.floor(remainingHours / 24)} days` : 'expired',
         },
       },
       { status: 200 }

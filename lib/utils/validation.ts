@@ -7,7 +7,8 @@ export interface ValidationResult {
 
 /**
  * Validates a name (first name, last name, or full name)
- * Rules: 2-50 characters, letters, spaces, hyphens, and apostrophes only
+ * Rules: 2-50 characters, Unicode letters, spaces, hyphens, apostrophes, and periods
+ * Supports international names (accented characters, CJK, Arabic, etc.)
  */
 export function validateName(name: string): ValidationResult {
   if (!name || name.trim().length === 0) {
@@ -24,12 +25,24 @@ export function validateName(name: string): ValidationResult {
     return { isValid: false, error: 'Name must not exceed 50 characters' };
   }
 
-  // Allow letters (a-zA-Z), spaces, hyphens, and apostrophes
-  const nameRegex = /^[a-zA-Z\s'-]+$/;
+  // Match letters from common scripts, spaces, hyphens, apostrophes, periods
+  // Supports: Latin (including accented), Cyrillic, Greek, Arabic, Hebrew, CJK
+  // Examples: José, François, Müller, O'Brien, Dr. Smith, Иван, 田中太郎
+  const nameRegex = /^[a-zA-ZÀ-ÿĀ-žА-яא-תء-يㄅ-ㄩ一-龥ぁ-んァ-ン\s'.·-]+$/;
   if (!nameRegex.test(trimmedName)) {
     return {
       isValid: false,
-      error: 'Name can only contain letters, spaces, hyphens, and apostrophes',
+      error: 'Name contains invalid characters',
+    };
+  }
+
+  // Additional security: check for suspicious patterns
+  // Prevent names that are only punctuation or spaces
+  const letterRegex = /[a-zA-ZÀ-ÿĀ-žА-яא-תء-يㄅ-ㄩ一-龥ぁ-んァ-ン]/;
+  if (!letterRegex.test(trimmedName)) {
+    return {
+      isValid: false,
+      error: 'Name must contain at least one letter',
     };
   }
 
